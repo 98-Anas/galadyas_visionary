@@ -48,6 +48,14 @@ def _load(path: str | None, px: int):
     return ImageFont.truetype(path, px) if path else ImageFont.load_default(px)
 
 
+_ONE_LINE = str.maketrans({"\n": " ", "\r": " ", "\t": " ", "\v": " ", "\f": " "})
+
+
+def _one_line(text: str) -> str:
+    """Line breaks and tabs as spaces, for text that is measured or set on one line."""
+    return text.replace("\r\n", " ").translate(_ONE_LINE)
+
+
 class Font:
     """A font at a logical size, with fallbacks: Font(("Inter-Light.ttf", "DejaVuSans.ttf"), 40)."""
 
@@ -129,6 +137,7 @@ class Canvas:
     # text
 
     def textlength(self, text: str, font: Font, tracking: float = 0) -> float:
+        text = _one_line(text)  # getlength measures a single line
         return font.at(self.scale).getlength(text) / self.scale + tracking * max(0, len(text) - 1)
 
     def text(self, xy, text: str, font: Font, fill, anchor: str = "la", tracking: float = 0) -> None:
@@ -139,6 +148,9 @@ class Canvas:
             self.draw.text((x, y), text, font=f, fill=_rgba(fill), anchor=anchor)
             return
         tr = tracking * self.scale
+        # Tracked text is set glyph by glyph on one baseline, so line breaks and tabs become spaces.
+        # Pillow 13's text layout also refuses to measure a lone "\n" in some fonts.
+        text = _one_line(text)
         widths = [f.getlength(ch) for ch in text]
         total = sum(widths) + tr * max(0, len(text) - 1)
         x -= {"m": total / 2, "r": total}.get(anchor[0], 0)
